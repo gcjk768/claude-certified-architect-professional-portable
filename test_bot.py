@@ -119,3 +119,20 @@ gone = {r["id"]: r for r in csv.DictReader(open(scrape.OUT.with_name("removed_qu
 assert all(scrape.near_td(gone[i], orig) for i in ("CM-0412", "TWD-3.10", "CODEH-5.5"))
 assert not scrape.near_td(bot.QUESTIONS["CCAR-P-0001"], orig)
 print("ok refresh skips copies of originals")
+
+# error handler: a Telegram network blip is one WARNING line; any other error keeps its traceback
+import asyncio, io, logging, types
+from telegram.error import BadRequest, NetworkError, TimedOut
+buf = io.StringIO(); bot.log.addHandler(logging.StreamHandler(buf))
+def logged(err):
+    buf.seek(0); buf.truncate()
+    try:
+        raise err
+    except Exception as e:
+        asyncio.run(bot.on_error(None, types.SimpleNamespace(error=e)))
+    return buf.getvalue()
+for e in (NetworkError("httpx.ReadError: "), TimedOut()):
+    out = logged(e); assert out.count("\n") == 1 and "Traceback" not in out and "network error" in out, out
+for e in (ValueError("boom"), BadRequest("can't parse entities")):
+    out = logged(e); assert "Traceback" in out and str(e) in out, out
+print("ok error handler")
