@@ -45,7 +45,7 @@ SGT = timezone(timedelta(hours=8))
 MODEL = os.environ.get("CLAUDE_MODEL", "sonnet")
 CLAUDE_TIMEOUT = int(os.environ.get("CLAUDE_TIMEOUT", "180"))
 ALLOWED = {int(x) for x in os.environ.get("ALLOWED_USER_IDS", "").replace(" ", "").split(",") if x}
-# Optional group topic "chat_id/topic_id" (e.g. <TELEGRAM_CHAT_ID>/42): every reply goes there.
+# Optional group topic "chat_id/topic_id" (e.g. -1009999744966/42): every reply goes there.
 _bc = os.environ.get("BOT_CHAT", "").strip().split("/")
 BOT_CHAT = (int(_bc[0]), int(_bc[1]) if len(_bc) > 1 else None) if _bc[0] else None
 # Auto-quiz: a question every QUIZ_EVERY_MIN minutes inside QUIZ_HOURS (SGT), only into BOT_CHAT
