@@ -242,7 +242,7 @@ SCHEMA = json.dumps({"type": "object", "required": ["teach", "kind", "code"], "a
                                     "kind": {"type": "string", "enum": ["mermaid", "diagrams"]}}})
 
 
-ARCH_DOMAINS = {"Solution Design & Architecture", "Integration"}   # always get an architecture drawing
+ARCH_DOMAINS = {"Solution Design and Architecture", "Integration"}   # always get an architecture drawing
 
 
 async def run_claude(system: str, prompt: str, schema: str | None = None) -> dict:
@@ -554,9 +554,10 @@ async def refresh_bank(ctx: ContextTypes.DEFAULT_TYPE, dest=None) -> None:
 
 # ── Weekly report + readiness ────────────────────────────────────────────────
 
-WEIGHTS = {"Integration": 19, "Solution Design & Architecture": 17, "Evaluation, Testing & Optimization": 16,
-           "Governance, Safety & Risk Management": 14, "Stakeholder Communication & Lifecycle Management": 14,
-           "Claude Models, Prompting & Context Engineering": 13, "Developer Productivity & Operational Enablement": 7}
+# exam guide 1.1, in force since 2026-12-07 (was 19/17/16/14/14/13/7 with '&' in the names)
+WEIGHTS = {"Integration": 21, "Solution Design and Architecture": 18, "Evaluation, Testing, and Optimization": 17,
+           "Governance, Safety, and Risk Management": 16, "Claude Models, Prompting, and Context Engineering": 13,
+           "Developer Productivity and Operational Enablement": 8, "Stakeholder Communication and Lifecycle Management": 7}
 PASS = 720
 
 
@@ -606,9 +607,9 @@ def report_text(m: dict, now: datetime) -> str:
     return "\n".join(lines)
 
 
-COACH = """You are an exam coach for Claude Certified Architect - Professional (CCAR-P: 63 questions, 120 min,
-pass 720/1000, domain weights Integration 19%, Solution Design 17%, Evaluation 16%, Governance 14%,
-Stakeholder 14%, Models & Prompting 13%, Developer Productivity 7%). Given the student's practice
+COACH = """You are an exam coach for Claude Certified Architect - Professional (CCAR-P: 70 questions, 120 min,
+pass 720/1000, domain weights Integration 21%, Solution Design 18%, Evaluation 17%, Governance 16%,
+Models and Prompting 13%, Developer Productivity 8%, Stakeholder 7%). Given the student's practice
 numbers, write a frank 120-word assessment in plain text (no markdown, no headings): are they ready to
 sit the exam, which two domains to drill next week and why, and one concrete study action. Be
 specific to the numbers; do not restate them all."""

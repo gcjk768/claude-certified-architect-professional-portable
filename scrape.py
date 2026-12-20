@@ -106,18 +106,18 @@ def szymonpaluch() -> list[dict]:
 
 
 _KEYS = {"Integration": "tool|mcp|api|integrat|webhook|sdk|agent|function call|stream|batch|rate limit|retry|latency|cache",
-         "Solution Design & Architecture": "architect|design|workflow|orchestrat|multi-agent|subagent|rag|retriev|vector|pipeline|pattern|trade-off|tradeoff",
-         "Evaluation, Testing & Optimization": "eval|test|benchmark|metric|regression|quality|accuracy|judge|grader|optimi|cost|token budget|prompt caching",
-         "Governance, Safety & Risk Management": "safety|guardrail|govern|risk|complian|hipaa|gdpr|pii|privacy|jailbreak|injection|audit|policy|responsible|harm",
-         "Stakeholder Communication & Lifecycle Management": "stakeholder|executive|business|roadmap|lifecycle|handoff|adoption|change management|communicat|expectation|rollout|pilot",
-         "Claude Models, Prompting & Context Engineering": "prompt|system prompt|context window|model|sonnet|opus|haiku|temperature|few-shot|xml tag|extended thinking|token",
-         "Developer Productivity & Operational Enablement": "claude code|developer|ide|productivity|ci/cd|team|hook|skill|slash command|cli|onboard"}
+         "Solution Design and Architecture": "architect|design|workflow|orchestrat|multi-agent|subagent|rag|retriev|vector|pipeline|pattern|trade-off|tradeoff",
+         "Evaluation, Testing, and Optimization": "eval|test|benchmark|metric|regression|quality|accuracy|judge|grader|optimi|cost|token budget|prompt caching",
+         "Governance, Safety, and Risk Management": "safety|guardrail|govern|risk|complian|hipaa|gdpr|pii|privacy|jailbreak|injection|audit|policy|responsible|harm",
+         "Stakeholder Communication and Lifecycle Management": "stakeholder|executive|business|roadmap|lifecycle|handoff|adoption|change management|communicat|expectation|rollout|pilot",
+         "Claude Models, Prompting, and Context Engineering": "prompt|system prompt|context window|model|sonnet|opus|haiku|temperature|few-shot|xml tag|extended thinking|token",
+         "Developer Productivity and Operational Enablement": "claude code|developer|ide|productivity|ci/cd|team|hook|skill|slash command|cli|onboard"}
 
 
 def _classify(q: dict) -> str:
     """Sources without blueprint domains: pick the official domain whose keywords appear most in the question."""
     text = (q["question"] + " " + q["options"]).lower()
-    best, score = "Solution Design & Architecture", 0
+    best, score = "Solution Design and Architecture", 0
     for name, pat in _KEYS.items():
         n = len(re.findall(pat, text))
         if n > score:
@@ -137,9 +137,9 @@ def online_files() -> list[dict]:
 
 SOURCES = [claudearchitects, openexamprep, techwithdarin, szymonpaluch, online_files]
 
-_OFFICIAL = ["Solution Design & Architecture", "Claude Models, Prompting & Context Engineering", "Integration",
-             "Evaluation, Testing & Optimization", "Governance, Safety & Risk Management",
-             "Stakeholder Communication & Lifecycle Management", "Developer Productivity & Operational Enablement"]
+_OFFICIAL = ["Solution Design and Architecture", "Claude Models, Prompting, and Context Engineering", "Integration",
+             "Evaluation, Testing, and Optimization", "Governance, Safety, and Risk Management",
+             "Stakeholder Communication and Lifecycle Management", "Developer Productivity and Operational Enablement"]
 
 
 def _domain(raw: str) -> str:
@@ -211,6 +211,8 @@ def refresh() -> dict:
             ids.add(r["id"]); stems.add(key); rows.append(r); added += 1
         report["added"][src.__name__] = added
     # ponytail: exact normalised-stem match only. Upgrade to difflib ratio if sites start paraphrasing.
+    for r in rows:      # one spelling per domain: the 1.1 guide (2026-12-07) writes "and" where older rows have "&"
+        r["domain"] = _domain(r["domain"])
     OUT.parent.mkdir(exist_ok=True)
     tmp = OUT.with_suffix(".tmp")
     with tmp.open("w", newline="", encoding="utf-8") as f:

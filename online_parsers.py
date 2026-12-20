@@ -18,9 +18,9 @@ from scrape import LETTERS, _domain, _row
 
 SRC = Path(__file__).parent / "sources" / "online"
 
-_DNUM = {1: "Solution Design & Architecture", 2: "Claude Models, Prompting & Context Engineering", 3: "Integration",
-         4: "Evaluation, Testing & Optimization", 5: "Governance, Safety & Risk Management",
-         6: "Stakeholder Communication & Lifecycle Management", 7: "Developer Productivity & Operational Enablement"}
+_DNUM = {1: "Solution Design and Architecture", 2: "Claude Models, Prompting, and Context Engineering", 3: "Integration",
+         4: "Evaluation, Testing, and Optimization", 5: "Governance, Safety, and Risk Management",
+         6: "Stakeholder Communication and Lifecycle Management", 7: "Developer Productivity and Operational Enablement"}
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
