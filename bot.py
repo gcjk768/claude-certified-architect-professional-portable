@@ -67,6 +67,27 @@ def load_questions() -> dict[str, dict]:
 
 
 QUESTIONS = load_questions()
+
+
+def load_real() -> dict[str, dict]:
+    """Real-format pool, Telegram only: scenarios with their questions, kept in exam order. No file = no pool.
+    Kept out of QUESTIONS so the portal (which imports QUESTIONS) never shows these and its own mock forms stay separate."""
+    try:
+        scenarios = json.loads(CSV_PATH.with_name("realformat.json").read_text(encoding="utf-8"))["scenarios"]
+    except FileNotFoundError:
+        return {}
+    return {q["id"]: {"id": q["id"], "domain": q["domain"], "question": q["question"], "explanation": q["explanation"],
+                      "options": "\n".join(f"{l}. {t}" for l, t in zip("ABCDE", q["options"])), "correct": ",".join(q["correct"]),
+                      "letters": list("ABCDE"[:len(q["options"])]), "answer": set(q["correct"]), "source": "Real-format pool",
+                      "scenario": sc["text"], "scenario_title": sc["title"]}
+            for sc in scenarios for q in sc["questions"]}
+
+
+REAL = load_real()
+
+
+def find(qid: str) -> dict | None:
+    return QUESTIONS.get(qid) or REAL.get(qid)
 PICKED: dict[tuple[int, int], set[str]] = {}   # (chat, msg) -> toggled letters (multi-select)
 
 
@@ -106,13 +127,17 @@ def due_ids(state: dict, now_iso: str) -> list[str]:
 
 
 def pick_question(state: dict, now: datetime | None = None) -> dict:
-    """Due reviews first (most overdue), then unseen, then ones got wrong, then anything. Random inside a tier."""
+    """The next unseen real-format question first (in scenario order, so a scenario's questions follow each other), then
+    due reviews (most overdue), then unseen, then ones got wrong, then anything. Random inside the bank tiers."""
     last = (state.get("last") or {}).get("id")
-    due = [i for i in due_ids(state, (now or datetime.now(SGT)).isoformat(timespec="minutes"))
-           if i in QUESTIONS and i != state.get("pending")]   # Next on an unanswered question means "a different one"
-    if due:
-        return QUESTIONS[next((i for i in due if i != last), due[0])]
     seen = set(state["ok"]) | set(state["bad"])
+    fresh = next((i for i in REAL if i not in seen and i != state.get("pending")), None)
+    if fresh:
+        return REAL[fresh]
+    due = [i for i in due_ids(state, (now or datetime.now(SGT)).isoformat(timespec="minutes"))
+           if find(i) and i != state.get("pending")]   # Next on an unanswered question means "a different one"
+    if due:
+        return find(next((i for i in due if i != last), due[0]))
     pool = [i for i in QUESTIONS if i not in seen] or \
            [i for i in QUESTIONS if state["bad"].get(i, 0) > state["ok"].get(i, 0)] or list(QUESTIONS)
     return QUESTIONS[random.choice(pool)]
@@ -120,10 +145,16 @@ def pick_question(state: dict, now: datetime | None = None) -> dict:
 
 # ── Rendering ────────────────────────────────────────────────────────────────
 
-def question_text(q: dict) -> str:
+def question_text(q: dict, scenario: bool = True) -> str:
     opts = "\n".join(f"<b>{html.escape(l[:2])}</b>{html.escape(l[2:])}" for l in q["options"].splitlines())
-    return (f"{TITLE['q']} <b>{html.escape(q['id'])}</b> · {html.escape(q['domain'])}\n\n"
-            f"{html.escape(q['question'])}\n\n{opts}")
+    body = f"{html.escape(q['question'])}\n\n{opts}"
+    head = f"{TITLE['q']} <b>{html.escape(q['id'])}</b> · {html.escape(q['domain'])}"
+    if not q.get("scenario"):
+        return f"{head}\n\n{body}"
+    # Real-format item: the shared scenario sits above the question, folded (tap to open), as the exam keeps it beside the question.
+    title = f"🗂 <b>Scenario</b> · {html.escape(q['scenario_title'])}"
+    text = f"{head} · real format\n\n{title}\n<blockquote expandable>{html.escape(q['scenario'])}</blockquote>\n\n{body}"
+    return text if scenario and len(text) < 4000 else f"{head} · real format\n\n{title}\n\n{body}"
 
 
 def keyboard(q: dict, picked: set[str] = frozenset()) -> InlineKeyboardMarkup:
@@ -172,7 +203,7 @@ def answered(state: dict) -> list[dict]:
     """Answered questions, newest first, one entry per question; the one still waiting for an answer is not 'previous'."""
     seen, out = set(), []
     for e in reversed(state.get("log", [])):
-        if e["id"] not in seen and e["id"] != state.get("pending") and e["id"] in QUESTIONS:
+        if e["id"] not in seen and e["id"] != state.get("pending") and find(e["id"]):
             seen.add(e["id"]); out.append(e)
     return out
 
@@ -183,11 +214,11 @@ def previous_view(state: dict, k: int) -> tuple[str, InlineKeyboardMarkup] | Non
     if not 1 <= k <= len(entries):
         return None
     e = entries[k - 1]
-    q = QUESTIONS[e["id"]]
+    q = find(e["id"])
     last = state.get("last") or {}
     mine = f" · you picked <code>{html.escape(','.join(last['picked']))}</code>" if last.get("id") == q["id"] and last.get("picked") else ""
     head = f"{TITLE['ok'] if e['ok'] else TITLE['bad']} <b>{'RIGHT' if e['ok'] else 'MISSED'}</b>{mine} · answer <code>{html.escape(q['correct'])}</code>"
-    text = f"◀️ <b>{k} back</b> of {len(entries)}\n\n{question_text(q)}\n\n{head}\n\n{html.escape(clip(q['explanation'], max(300, 3700 - len(question_text(q)))))}"
+    text = f"◀️ <b>{k} back</b> of {len(entries)}\n\n{question_text(q, False)}\n\n{head}\n\n{html.escape(clip(q['explanation'], max(300, 3700 - len(question_text(q, False)))))}"
     nav = []
     if k < len(entries):
         nav.append(InlineKeyboardButton("◀️ Older", callback_data=f"pv|{k + 1}"))
@@ -211,6 +242,8 @@ def stats_text(state: dict) -> str:
             d[1] += i in first_right
     for dom, (s, r, n) in sorted(by_dom.items()):
         lines.append(f"• <b>{html.escape(dom)}</b> · {s}/{n} seen · {r} right")
+    if REAL:
+        lines.append(f"\n🗂 <b>Real format</b> · {sum(i in seen for i in REAL)}/{len(REAL)} seen · {sum(i in REAL for i in first_right)} right first time")
     return "\n".join(lines)
 
 
@@ -526,7 +559,7 @@ async def cmd_explain(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     if not last:
         await Dest(update, ctx.bot).send_message("Answer a question first, then /explain.")
         return
-    q = QUESTIONS[last["id"]]
+    q = find(last["id"])
     if last.get("teach"):           # already generated with the wrong-answer diagram
         await Dest(update, ctx.bot).send_message(teach_text(q, last["teach"]), reply_markup=NEXT_KB)
         return
@@ -569,7 +602,7 @@ def metrics(state: dict, now: datetime) -> dict:
     firsts = [e for e in log_ if e.get("first")]
     by_dom: dict[str, list[int]] = {d: [0, 0] for d in WEIGHTS}           # domain -> [first-try right, first-try seen]
     for e in firsts:
-        q = QUESTIONS.get(e["id"])
+        q = find(e["id"])
         if q and q["domain"] in by_dom:
             by_dom[q["domain"]][1] += 1
             by_dom[q["domain"]][0] += e["ok"]
@@ -677,7 +710,7 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             await chat.send_message(view[0], reply_markup=view[1])
         return
     kind, qid, *rest = data.split("|")
-    q = QUESTIONS.get(qid)
+    q = find(qid)
     if not q:
         return
     if kind == "e":                                   # Explain more (one-shot button)

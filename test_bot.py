@@ -2,6 +2,7 @@
 import os, tempfile
 os.environ["DATA_DIR"] = os.environ.get("DATA_DIR", "data")
 import bot
+_pool = dict(bot.REAL); bot.REAL.clear()   # the bank tests below run without the real-format pool; it is tested at the end
 
 assert len(bot.QUESTIONS) >= 611 and all(r["source"] for r in bot.QUESTIONS.values())
 q = bot.QUESTIONS["CCAR-P-0001"]
@@ -136,3 +137,27 @@ for e in (NetworkError("httpx.ReadError: "), TimedOut()):
 for e in (ValueError("boom"), BadRequest("can't parse entities")):
     out = logged(e); assert "Traceback" in out and str(e) in out, out
 print("ok error handler")
+
+# real-format pool (Telegram only): after due reviews, the next unseen item in scenario order; never part of QUESTIONS
+_now = _dt(2026, 11, 10, 12, 0, tzinfo=bot.SGT)
+_rf = {f"TG-T01-{n}": {"id": f"TG-T01-{n}", "domain": "Integration", "question": "Q?", "options": "A. one\nB. two\nC. three\nD. four",
+                       "correct": "B", "explanation": "Option B.", "letters": list("ABCD"), "answer": {"B"}, "source": "Real-format pool",
+                       "scenario": "A bank <runs> an agent. " * 40, "scenario_title": "Loan & review"} for n in (1, 2)}
+bot.REAL.clear(); bot.REAL.update(_rf)
+assert not set(bot.REAL) & set(bot.QUESTIONS)
+assert bot.pick_question({"ok": {}, "bad": {}})["id"] == "TG-T01-1"
+assert bot.pick_question({"ok": {}, "bad": {}, "pending": "TG-T01-1"})["id"] == "TG-T01-2"      # Next on an unanswered one: the following item
+assert bot.pick_question({"ok": {"TG-T01-1": 1, "TG-T01-2": 1}, "bad": {}})["id"] in bot.QUESTIONS   # pool used up: back to the bank
+assert bot.pick_question({"ok": {}, "bad": {}, "srs": {"MP2-1.2": ["2026-11-09T09:00+08:00", 1]}}, _now)["id"] == "TG-T01-1"   # unseen real-format items come before due reviews
+assert bot.pick_question({"ok": {"TG-T01-1": 1, "TG-T01-2": 1}, "bad": {}, "srs": {"MP2-1.2": ["2026-11-09T09:00+08:00", 1]}}, _now)["id"] == "MP2-1.2"   # pool used up: due reviews
+assert bot.pick_question({"ok": {"TG-T01-1": 1}, "bad": {"TG-T01-2": 1}, "srs": {"TG-T01-2": ["2026-11-01T09:00+08:00", 0]}}, _now)["id"] == "TG-T01-2"   # a missed real-format item comes back as a due review
+_t = bot.question_text(_rf["TG-T01-1"])
+assert "<blockquote expandable>A bank &lt;runs&gt;" in _t and "Loan &amp; review" in _t and "real format" in _t and len(_t) < 4096
+assert "blockquote" not in bot.question_text(_rf["TG-T01-1"], False) and "blockquote" not in bot.question_text(q)
+assert "blockquote" not in bot.question_text(dict(_rf["TG-T01-1"], scenario="x " * 2500))           # too long for one message: title only
+_m = bot.metrics({"ok": {}, "bad": {}, "log": [{"id": "TG-T01-1", "ok": 1, "first": True, "t": _now.isoformat(timespec="minutes")}]}, _now)
+assert _m["by_dom"]["Integration"] == [1, 1]                                                     # a real-format answer counts in the predicted score
+assert bot.answered({"log": [{"id": "TG-T01-1", "ok": 1, "t": "x"}]}) and "Real format</b> · 1/2 seen" in bot.stats_text({"ok": {"TG-T01-1": 1}, "bad": {}})
+bot.REAL.clear(); bot.REAL.update(_pool)
+assert all('blockquote' in bot.question_text(q) and q['answer'] <= set(q['letters']) for q in bot.REAL.values())   # the shipped pool fits one message
+print("ok real format")
